@@ -66,6 +66,8 @@ mod text;
 pub(crate) mod thumbnail_observer;
 #[path = "selection_preview_wire.rs"]
 pub(crate) mod wire;
+#[path = "selection_preview_zoom.rs"]
+pub(crate) mod zoom;
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 fn token() -> u64 {
@@ -410,4 +412,5 @@ pub struct SelectionPreview {
     // The plugin host watch and the last frame generation a previewer was asked about.
     pub(crate) previewer: (Option<Subscription>, u64),
     pub(crate) edit: edit::State,
+    pub(crate) zoom: zoom::State,
 }

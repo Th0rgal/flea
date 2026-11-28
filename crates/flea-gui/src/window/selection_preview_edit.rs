@@ -233,6 +233,7 @@ impl SelectionPreview {
         if self.edit.crop.is_some() {
             self.edit.crop = None;
         } else {
+            self.zoom.reset();
             self.edit.crop = Some(CropSession::initial());
             self.edit.notice = None;
         }
@@ -844,7 +845,8 @@ impl SelectionPreview {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(4.));
+            .gap(px(4.))
+            .children(self.render_zoom_pill(roles, cx));
 
         if let Some((msg, is_err, at)) = &self.edit.notice {
             if at.elapsed() < NOTICE_DURATION || busy {

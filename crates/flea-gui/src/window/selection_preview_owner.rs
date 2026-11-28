@@ -40,6 +40,7 @@ impl SelectionPreview {
             frame_feedback: None,
             previewer: (None, 0),
             edit: Default::default(),
+            zoom: Default::default(),
         };
         view.port.0.borrow_mut().clock = Some(observation::Clock {
             executor: cx.background_executor().clone(),

@@ -146,6 +146,24 @@ fn inline_image_edit_rotate_and_crop_work_in_columns_focus_mode(cx: &mut TestApp
     pump(cx);
     assert!(shell.read_with(cx, |s, _| s.columns_focus_active()));
 
+    // Zoom in with `+`, verify zoomed state, and reset with Escape (without leaving focus mode).
+    cx.simulate_keystrokes("+");
+    pump(cx);
+    assert!(
+        shell.read_with(cx, |s, cx| s.selection_preview(0).unwrap().read(cx).zoom.is_zoomed()),
+        "+ zooms image in"
+    );
+    cx.simulate_keystrokes("escape");
+    pump(cx);
+    assert!(
+        !shell.read_with(cx, |s, cx| s.selection_preview(0).unwrap().read(cx).zoom.is_zoomed()),
+        "Escape resets zoom to 1.0x"
+    );
+    assert!(
+        shell.read_with(cx, |s, _| s.columns_focus_active()),
+        "Resetting zoom with Escape keeps Columns focus mode active"
+    );
+
     // Rotate right with `]`.
     cx.simulate_keystrokes("]");
     for _ in 0..30 {

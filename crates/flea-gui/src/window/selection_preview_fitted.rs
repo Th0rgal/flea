@@ -8,11 +8,15 @@ use gpui::{div, img, prelude::*, px, RenderImage};
 use std::sync::Arc;
 
 /// The poster or still fits inside the border; vectors fill the room and rasters keep their pixel limit.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn fitted(
     frame: &Frame,
     width: f32,
     height: f32,
     device: f32,
+    zoom_scale: f32,
+    zoom_pan: (f32, f32),
+    base_size: Option<&std::cell::Cell<(f32, f32)>>,
     image_bounds: Option<std::rc::Rc<std::cell::RefCell<Option<gpui::Bounds<gpui::Pixels>>>>>,
     crop_overlay: impl FnOnce(f32, f32) -> Option<gpui::Div>,
 ) -> Option<gpui::Div> {
@@ -25,7 +29,21 @@ pub(super) fn fitted(
             height,
             device,
         );
-        let overlay = crop_overlay(logical_w, logical_h);
+        if let Some(slot) = base_size {
+            slot.set((logical_w, logical_h));
+        }
+        let zoomed = zoom_scale > 1.005;
+        let draw_w = if zoomed {
+            (logical_w * zoom_scale).round()
+        } else {
+            logical_w
+        };
+        let draw_h = if zoomed {
+            (logical_h * zoom_scale).round()
+        } else {
+            logical_h
+        };
+        let overlay = (!zoomed).then(|| crop_overlay(logical_w, logical_h)).flatten();
         let probe = image_bounds.map(|slot| {
             gpui::canvas(
                 |bounds, _, _| bounds,
@@ -36,8 +54,9 @@ pub(super) fn fitted(
         });
         let box_el = div()
             .relative()
-            .w(px(logical_w))
-            .h(px(logical_h))
+            .w(px(draw_w))
+            .h(px(draw_h))
+            .flex_none()
             .child(
                 img(image)
                     .debug_selector(|| "column-preview-image".into())
@@ -46,14 +65,33 @@ pub(super) fn fitted(
             )
             .children(probe)
             .children(overlay);
-        div()
-            .debug_selector(|| "column-preview-picture".into())
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(box_el)
+        if zoomed {
+            let (inner_w, inner_h) = inner_room(width, height);
+            let left = ((inner_w - draw_w) * 0.5 + zoom_pan.0).round();
+            let top = ((inner_h - draw_h) * 0.5 + zoom_pan.1).round();
+            div()
+                .debug_selector(|| "column-preview-picture".into())
+                .relative()
+                .size_full()
+                .overflow_hidden()
+                .child(box_el.absolute().left(px(left)).top(px(top)))
+        } else {
+            div()
+                .debug_selector(|| "column-preview-picture".into())
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(box_el)
+        }
     })
+}
+
+fn inner_room(width: f32, height: f32) -> (f32, f32) {
+    (
+        (width - 2. * FRAME_BORDER).max(1.),
+        (height - 2. * FRAME_BORDER).max(1.),
+    )
 }
 
 /// The logical size a still of `w`x`h` pixels draws at in a frame of `width`x`height`, border included.
@@ -91,13 +129,8 @@ pub(super) fn drawn(
         original.0,
         original.1,
     ) / f64::from(device);
-    let fit = thumbs::fit_scale(
-        (width - 2. * FRAME_BORDER).max(1.) as f64,
-        (height - 2. * FRAME_BORDER).max(1.) as f64,
-        w,
-        h,
-        limit,
-    );
+    let (inner_w, inner_h) = inner_room(width, height);
+    let fit = thumbs::fit_scale(inner_w as f64, inner_h as f64, w, h, limit);
     let scale = f64::from(fit as f32);
     match crate::preview_quality::fitted_pixels(w, h, fit, limit, device.into()) {
         Some(own) => crate::preview_quality::own_size(own, device.into()),

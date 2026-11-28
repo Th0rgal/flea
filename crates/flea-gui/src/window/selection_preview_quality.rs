@@ -17,6 +17,15 @@ impl SelectionPreview {
     }
 
     pub(super) fn refine_picture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Keep active touchpad pinch gestures locked to 60/120fps GPU scaling; refine once settled.
+        if self.zoom.pinching {
+            return;
+        }
+        let zoom_scale = if self.zoom.is_zoomed() {
+            self.zoom.scale
+        } else {
+            1.0
+        };
         let Some(frame) = self.drawn.as_ref() else {
             return;
         };
@@ -46,9 +55,12 @@ impl SelectionPreview {
         };
         let seed = (frame.kind == Kind::Video).then(|| image.clone());
         let basis = frame.quality.basis.of(image);
-        let Some(size) = refine_size(frame, (width, height), window.scale_factor()) else {
+        let Some(mut size) = refine_size(frame, (width, height), window.scale_factor()) else {
             return;
         };
+        if frame.kind == Kind::Image && zoom_scale > 1.01 {
+            size = zoomed_refine_size(frame, size, zoom_scale);
+        }
         let version = (frame.subject.row.size, frame.subject.row.mtime);
         if let Some(Ok(image)) = frame.quality.poll_with_seed(
             frame.subject.path().into(),
@@ -183,4 +195,26 @@ fn fitted((w, h): (f64, f64), limit: f64, (width, height): (f32, f32), scale: f3
     crate::preview_quality::fitted_pixels(w, h, fit, limit, scale.into()).unwrap_or_else(|| {
         crate::preview_quality::physical((w * fit).round(), (h * fit).round(), scale.into())
     })
+}
+
+/// Scales the requested refinement pixels when zoomed in, capped to source dimensions and `ZOOM_REFINE_MAX_EDGE`.
+fn zoomed_refine_size(frame: &Frame, base: (u32, u32), zoom: f32) -> (u32, u32) {
+    let mut w = (base.0 as f32 * zoom).round() as u32;
+    let mut h = (base.1 as f32 * zoom).round() as u32;
+    let max_edge = super::zoom::ZOOM_REFINE_MAX_EDGE;
+    let longest = w.max(h);
+    if longest > max_edge {
+        let s = max_edge as f32 / longest as f32;
+        w = (w as f32 * s).round().max(1.) as u32;
+        h = (h as f32 * s).round().max(1.) as u32;
+    }
+    if let Some((sw, sh)) = header_size(frame) {
+        let (sw, sh) = (sw.round() as u32, sh.round() as u32);
+        if sw > 0 && sh > 0 && (w > sw || h > sh) {
+            let s = (sw as f32 / w.max(1) as f32).min(sh as f32 / h.max(1) as f32);
+            w = (w as f32 * s).round().max(1.) as u32;
+            h = (h as f32 * s).round().max(1.) as u32;
+        }
+    }
+    (w.max(base.0), h.max(base.1))
 }

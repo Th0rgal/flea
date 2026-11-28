@@ -99,6 +99,10 @@ impl Render for SelectionPreview {
             root = root
                 .on_mouse_move(cx.listener(Self::crop_mouse_move))
                 .on_mouse_up(gpui::MouseButton::Left, cx.listener(Self::crop_mouse_up));
+        } else if self.zoom.is_dragging() {
+            root = root
+                .on_mouse_move(cx.listener(Self::zoom_mouse_move))
+                .on_mouse_up(gpui::MouseButton::Left, cx.listener(Self::zoom_mouse_up));
         }
         // A pending document lays out unseen at its frame's size, so the view sends the asks its first screen needs.
         if let Some(frame) = self.pending.as_ref().filter(|f| !f.manual) {
@@ -161,6 +165,17 @@ impl Render for SelectionPreview {
         } else {
             media.h(px(height)).flex_none()
         };
+        if self.can_zoom_image() {
+            media = media
+                .on_pinch(cx.listener(Self::zoom_on_pinch))
+                .on_scroll_wheel(cx.listener(Self::zoom_on_scroll))
+                .on_mouse_down(gpui::MouseButton::Left, cx.listener(Self::zoom_mouse_down));
+            if self.zoom.is_dragging() {
+                media = media.cursor(gpui::CursorStyle::ClosedHand);
+            } else if self.zoom.is_zoomed() {
+                media = media.cursor(gpui::CursorStyle::OpenHand);
+            }
+        }
         let mark_size = crate::window::preview_facts::state_mark_size(&self.face);
         let state_mark = |glyph: Glyph, ink: gpui::Hsla, note: Option<String>| {
             div()
@@ -215,15 +230,24 @@ impl Render for SelectionPreview {
                 .debug_selector(|| "column-preview-empty-glyph".into()),
             );
         } else {
-            let bounds_slot = (frame.kind == Kind::Image).then(|| self.edit.image_bounds.clone());
+            let is_img = frame.kind == Kind::Image;
+            let bounds_slot = is_img.then(|| self.edit.image_bounds.clone());
+            let (z_scale, z_pan) = if is_img {
+                (self.zoom.scale, self.zoom.pan)
+            } else {
+                (1.0, (0., 0.))
+            };
             let fitted = super::fitted::fitted(
                 frame,
                 width,
                 height,
                 window.scale_factor(),
+                z_scale,
+                z_pan,
+                is_img.then_some(&self.zoom.base_size),
                 bounds_slot,
                 |lw, lh| {
-                    (frame.kind == Kind::Image)
+                    is_img
                         .then(|| self.render_crop_overlay(lw, lh, cx))
                         .flatten()
                 },
@@ -344,7 +368,10 @@ impl Render for SelectionPreview {
         if self.edit.is_cropping() {
             root = root.child(self.render_crop_bar(&roles, name_row, cx));
         } else {
-            let edit_actions = self.render_edit_actions(&roles, cx);
+            let edit_actions = self
+                .render_edit_actions(&roles, cx)
+                .map(IntoElement::into_any_element)
+                .or_else(|| self.render_zoom_pill(&roles, cx));
             let title = if frame.kind == Kind::Multi {
                 self.catalog
                     .trn("preview.selected", frame.subject.selected_count as i64)

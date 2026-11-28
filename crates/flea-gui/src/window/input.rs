@@ -252,38 +252,68 @@ impl Shell {
                             _ => {}
                         }
                     }
-                } else if preview.read(cx).can_edit_image() {
+                } else {
                     let mods = event.keystroke.modifiers;
                     if !mods.control && !mods.alt && !mods.platform {
-                        match event.keystroke.key.as_str() {
-                            "[" if !mods.shift => {
-                                preview.update(cx, |v, cx| {
-                                    v.rotate_image(
-                                        crate::g2::quick_look_overlay::image_edit::RotateDir::Left,
-                                        window,
-                                        cx,
-                                    );
-                                });
-                                cx.stop_propagation();
-                                return;
+                        let key = event.keystroke.key.as_str();
+                        if preview.read(cx).can_zoom_image() {
+                            match key {
+                                "+" | "=" => {
+                                    preview.update(cx, |v, cx| v.step_zoom(1.25, cx));
+                                    cx.stop_propagation();
+                                    return;
+                                }
+                                "-" => {
+                                    preview.update(cx, |v, cx| v.step_zoom(0.8, cx));
+                                    cx.stop_propagation();
+                                    return;
+                                }
+                                "0" => {
+                                    if preview.read(cx).zoom.is_zoomed() {
+                                        preview.update(cx, |v, cx| v.reset_zoom(cx));
+                                        cx.stop_propagation();
+                                        return;
+                                    }
+                                }
+                                "escape" if preview.read(cx).zoom.is_zoomed() => {
+                                    preview.update(cx, |v, cx| v.reset_zoom(cx));
+                                    cx.stop_propagation();
+                                    return;
+                                }
+                                _ => {}
                             }
-                            "]" if !mods.shift => {
-                                preview.update(cx, |v, cx| {
-                                    v.rotate_image(
-                                        crate::g2::quick_look_overlay::image_edit::RotateDir::Right,
-                                        window,
-                                        cx,
-                                    );
-                                });
-                                cx.stop_propagation();
-                                return;
+                        }
+                        if preview.read(cx).can_edit_image() {
+                            match key {
+                                "[" if !mods.shift => {
+                                    preview.update(cx, |v, cx| {
+                                        v.rotate_image(
+                                            crate::g2::quick_look_overlay::image_edit::RotateDir::Left,
+                                            window,
+                                            cx,
+                                        );
+                                    });
+                                    cx.stop_propagation();
+                                    return;
+                                }
+                                "]" if !mods.shift => {
+                                    preview.update(cx, |v, cx| {
+                                        v.rotate_image(
+                                            crate::g2::quick_look_overlay::image_edit::RotateDir::Right,
+                                            window,
+                                            cx,
+                                        );
+                                    });
+                                    cx.stop_propagation();
+                                    return;
+                                }
+                                k if mods.shift && k.eq_ignore_ascii_case("c") => {
+                                    preview.update(cx, |v, cx| v.toggle_crop(cx));
+                                    cx.stop_propagation();
+                                    return;
+                                }
+                                _ => {}
                             }
-                            k if mods.shift && k.eq_ignore_ascii_case("c") => {
-                                preview.update(cx, |v, cx| v.toggle_crop(cx));
-                                cx.stop_propagation();
-                                return;
-                            }
-                            _ => {}
                         }
                     }
                 }
