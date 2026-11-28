@@ -76,6 +76,7 @@ impl SelectionPreview {
             self.poll(window, cx);
             return;
         }
+        self.edit.reset();
         self.cancel_pending(window, cx);
         self.stop_media(window, cx);
         let now = self.now(cx);

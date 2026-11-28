@@ -12,6 +12,7 @@ pub mod doc;
 mod doc_card;
 mod doc_keys;
 pub mod glyph;
+pub(crate) mod image_edit;
 mod hold;
 mod lifetime;
 pub mod look;

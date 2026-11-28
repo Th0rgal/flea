@@ -8,7 +8,14 @@ use gpui::{div, img, prelude::*, px, RenderImage};
 use std::sync::Arc;
 
 /// The poster or still fits inside the border; vectors fill the room and rasters keep their pixel limit.
-pub(super) fn fitted(frame: &Frame, width: f32, height: f32, device: f32) -> Option<gpui::Div> {
+pub(super) fn fitted(
+    frame: &Frame,
+    width: f32,
+    height: f32,
+    device: f32,
+    image_bounds: Option<std::rc::Rc<std::cell::RefCell<Option<gpui::Bounds<gpui::Pixels>>>>>,
+    crop_overlay: impl FnOnce(f32, f32) -> Option<gpui::Div>,
+) -> Option<gpui::Div> {
     frame.image.clone().map(|image| {
         let size = image.size(0);
         let (logical_w, logical_h) = drawn(
@@ -18,19 +25,34 @@ pub(super) fn fitted(frame: &Frame, width: f32, height: f32, device: f32) -> Opt
             height,
             device,
         );
+        let overlay = crop_overlay(logical_w, logical_h);
+        let probe = image_bounds.map(|slot| {
+            gpui::canvas(
+                |bounds, _, _| bounds,
+                move |_, bounds, _, _| *slot.borrow_mut() = Some(bounds),
+            )
+            .absolute()
+            .inset_0()
+        });
+        let box_el = div()
+            .relative()
+            .w(px(logical_w))
+            .h(px(logical_h))
+            .child(
+                img(image)
+                    .debug_selector(|| "column-preview-image".into())
+                    .size_full()
+                    .object_fit(gpui::ObjectFit::Fill),
+            )
+            .children(probe)
+            .children(overlay);
         div()
             .debug_selector(|| "column-preview-picture".into())
             .size_full()
             .flex()
             .items_center()
             .justify_center()
-            .child(
-                img(image)
-                    .debug_selector(|| "column-preview-image".into())
-                    .w(px(logical_w))
-                    .h(px(logical_h))
-                    .object_fit(gpui::ObjectFit::Fill),
-            )
+            .child(box_el)
     })
 }
 

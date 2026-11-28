@@ -65,6 +65,13 @@ pub(crate) fn kept(path: &Path, version: (u64, i64)) -> Option<((u32, u32), Arc<
         .map(|(_, _, size, image, _)| (*size, image.clone()))
 }
 
+/// Removes any cached refined pictures for `path` (e.g. after an in-place image edit).
+pub(crate) fn evict(path: &Path) {
+    if let Ok(mut kept) = KEPT.lock() {
+        kept.retain(|(at, ..)| at != path);
+    }
+}
+
 /// One read of a source file's pixels, for the decodes-per-open reader.
 pub(crate) fn decoded(path: &Path) {
     if let Ok(mut ledger) = DECODES.lock() {

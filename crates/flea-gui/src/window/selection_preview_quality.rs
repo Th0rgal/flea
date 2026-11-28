@@ -107,14 +107,17 @@ impl SelectionPreview {
     }
 }
 
-/// A local JPEG's upright size from the fast header read or the meta reply.
+/// A local image's upright size from the fast header read, an in-place edit, or the meta reply.
 fn header_size(frame: &Frame) -> Option<(f64, f64)> {
-    let jpeg = crate::g2::quick_look_overlay::turbo_jpeg::is_jpeg_name(&frame.subject.row.name);
-    if frame.kind != Kind::Image || frame.manual || frame.remote || !jpeg {
+    if frame.kind != Kind::Image || frame.manual || frame.remote {
         return None;
     }
     if let Some((w, h)) = frame.header_dims.filter(|&(w, h)| w > 0 && h > 0) {
         return Some((f64::from(w), f64::from(h)));
+    }
+    let jpeg = crate::g2::quick_look_overlay::turbo_jpeg::is_jpeg_name(&frame.subject.row.name);
+    if !jpeg {
+        return None;
     }
     let facts = frame
         .facts

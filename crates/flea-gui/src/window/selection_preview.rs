@@ -25,6 +25,8 @@ use std::{
 mod doc_readers;
 #[path = "selection_preview_docs.rs"]
 pub(crate) mod docs;
+#[path = "selection_preview_edit.rs"]
+pub(crate) mod edit;
 #[path = "selection_preview_fitted.rs"]
 mod fitted;
 #[path = "selection_preview_frames.rs"]
@@ -407,4 +409,5 @@ pub struct SelectionPreview {
     pub(crate) frame_feedback: Option<Subscription>,
     // The plugin host watch and the last frame generation a previewer was asked about.
     pub(crate) previewer: (Option<Subscription>, u64),
+    pub(crate) edit: edit::State,
 }

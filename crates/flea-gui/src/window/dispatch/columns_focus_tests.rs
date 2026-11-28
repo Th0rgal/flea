@@ -92,3 +92,119 @@ fn columns_focus_hides_rail_and_folders_and_navigates_with_left_right_and_escape
         "preview returns to column width after Escape: {after_preview_w}"
     );
 }
+
+#[gpui::test]
+fn inline_image_edit_rotate_and_crop_work_in_columns_focus_mode(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let tmp = std::env::temp_dir().join(format!(
+        "flea-inline-edit-ui-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let img_path = tmp.join("sample.jpg");
+    image::RgbImage::from_pixel(320, 192, image::Rgb([100, 150, 200]))
+        .save(&img_path)
+        .unwrap();
+    let dir = tmp.to_string_lossy().into_owned();
+
+    let (shell, cx) = open_at(cx, &dir, Some(14.));
+    shell.update(cx, |shell, _| {
+        let merged = flea::uistate::patched(
+            &shell.launch.settings.data,
+            &flea::jsondoc::Json::Obj(Vec::new()),
+        )
+        .unwrap();
+        shell.launch.settings.data = merged;
+    });
+    let meta_stat = std::fs::metadata(&img_path).unwrap();
+    let mut row = file("sample.jpg", "image-jpeg", "JPEG image", 0o100644);
+    row.size = meta_stat.len();
+    super::test_shell::land(&shell, cx, &dir, vec![row], 1);
+    let _lines = local(&shell, cx, &dir);
+    cx.simulate_resize(size(px(1200.), px(800.)));
+
+    // Wait for fast preview / sharp decode to populate frame.image.
+    for _ in 0..20 {
+        pump(cx);
+        let ready = shell.read_with(cx, |s, cx| {
+            s.selection_preview(0)
+                .is_some_and(|p| p.read(cx).can_edit_image())
+        });
+        if ready {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(
+        shell.read_with(cx, |s, cx| s.selection_preview(0).unwrap().read(cx).can_edit_image()),
+        "editable local JPEG enables inline edit actions"
+    );
+
+    // Enter Columns focus mode.
+    cx.simulate_keystrokes("ctrl-shift-b");
+    pump(cx);
+    assert!(shell.read_with(cx, |s, _| s.columns_focus_active()));
+
+    // Rotate right with `]`.
+    cx.simulate_keystrokes("]");
+    for _ in 0..30 {
+        pump(cx);
+        let busy = shell.read_with(cx, |s, cx| s.selection_preview(0).unwrap().read(cx).edit.busy);
+        if !busy {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(
+        crate::g2::quick_look_overlay::turbo_jpeg::read_upright_dims(&img_path),
+        Some((192, 320)),
+        "] rotates JPEG 90 degrees clockwise on disk"
+    );
+
+    // Enter crop mode with Shift+C; Escape cancels crop WITHOUT leaving focus mode.
+    cx.simulate_keystrokes("shift-c->C");
+    pump(cx);
+    assert!(
+        shell.read_with(cx, |s, cx| s.selection_preview(0).unwrap().read(cx).is_cropping()),
+        "Shift+C enters crop mode"
+    );
+    cx.simulate_keystrokes("escape");
+    pump(cx);
+    assert!(
+        !shell.read_with(cx, |s, cx| s.selection_preview(0).unwrap().read(cx).is_cropping()),
+        "Escape cancels crop mode"
+    );
+    assert!(
+        shell.read_with(cx, |s, _| s.columns_focus_active()),
+        "Cancelling crop mode with Escape keeps Columns focus mode active"
+    );
+
+    // Enter crop mode again and press Shift+Enter to save a cropped copy.
+    cx.simulate_keystrokes("shift-c->C");
+    pump(cx);
+    cx.simulate_keystrokes("shift-enter");
+    for _ in 0..30 {
+        pump(cx);
+        let busy = shell.read_with(cx, |s, cx| s.selection_preview(0).unwrap().read(cx).edit.busy);
+        if !busy {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let copy_path = tmp.join("sample-crop.jpg");
+    assert!(copy_path.is_file(), "Shift+Enter saves a sibling -crop copy");
+    let copy_dims = crate::g2::quick_look_overlay::turbo_jpeg::read_upright_dims(&copy_path)
+        .expect("cropped copy is valid JPEG");
+    assert!(
+        copy_dims.0 < 192 && copy_dims.1 < 320,
+        "cropped copy is smaller than rotated original: {copy_dims:?}"
+    );
+    assert_eq!(
+        crate::g2::quick_look_overlay::turbo_jpeg::read_upright_dims(&img_path),
+        Some((192, 320)),
+        "original stays untouched on Save Copy"
+    );
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}

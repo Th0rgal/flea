@@ -95,6 +95,11 @@ impl Render for SelectionPreview {
             .capture_any_mouse_down(|_, window, _| window.prevent_default())
             .debug_selector(|| "column-preview".into())
             .child(outer);
+        if self.edit.is_cropping() {
+            root = root
+                .on_mouse_move(cx.listener(Self::crop_mouse_move))
+                .on_mouse_up(gpui::MouseButton::Left, cx.listener(Self::crop_mouse_up));
+        }
         // A pending document lays out unseen at its frame's size, so the view sends the asks its first screen needs.
         if let Some(frame) = self.pending.as_ref().filter(|f| !f.manual) {
             if let Mounted::Doc(doc) = &frame.mounted {
@@ -210,7 +215,19 @@ impl Render for SelectionPreview {
                 .debug_selector(|| "column-preview-empty-glyph".into()),
             );
         } else {
-            let fitted = super::fitted::fitted(frame, width, height, window.scale_factor());
+            let bounds_slot = (frame.kind == Kind::Image).then(|| self.edit.image_bounds.clone());
+            let fitted = super::fitted::fitted(
+                frame,
+                width,
+                height,
+                window.scale_factor(),
+                bounds_slot,
+                |lw, lh| {
+                    (frame.kind == Kind::Image)
+                        .then(|| self.render_crop_overlay(lw, lh, cx))
+                        .flatten()
+                },
+            );
             let moving = super::picture::moving(
                 frame,
                 gif_at,
@@ -324,24 +341,41 @@ impl Render for SelectionPreview {
                     .child(record),
             );
         }
-        root = root.child(
-            div()
-                .debug_selector(|| "column-preview-name".into())
-                .w_full()
-                .flex_none()
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .text_ellipsis()
-                .h(px(name_row))
-                .text_size(self.face.body)
-                .line_height(px(name_row))
-                .child(if frame.kind == Kind::Multi {
-                    self.catalog
-                        .trn("preview.selected", frame.subject.selected_count as i64)
-                } else {
-                    flea::bytename::display(&frame.subject.row.name).into_owned()
-                }),
-        );
+        if self.edit.is_cropping() {
+            root = root.child(self.render_crop_bar(&roles, name_row, cx));
+        } else {
+            let edit_actions = self.render_edit_actions(&roles, cx);
+            let title = if frame.kind == Kind::Multi {
+                self.catalog
+                    .trn("preview.selected", frame.subject.selected_count as i64)
+            } else {
+                flea::bytename::display(&frame.subject.row.name).into_owned()
+            };
+            root = root.child(
+                div()
+                    .debug_selector(|| "column-preview-name".into())
+                    .w_full()
+                    .flex_none()
+                    .h(px(name_row))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(metrics.gap))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .h(px(name_row))
+                            .text_size(self.face.body)
+                            .line_height(px(name_row))
+                            .child(title),
+                    )
+                    .children(edit_actions),
+            );
+        }
         if full {
             let (line, _, gap) = self.fact_grid(frame.kind);
             let label_width = self.label_column(frame.kind, &facts, width, window);

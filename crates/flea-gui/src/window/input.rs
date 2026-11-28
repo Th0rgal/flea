@@ -222,6 +222,73 @@ impl Shell {
             cx.stop_propagation();
             return;
         }
+        if self.view == startup::View::Columns
+            && self.keyboard.context == flea::keys::Context::Listing
+            && !self.input_blocked(cx)
+        {
+            if let Some(preview) = self.selection_preview(0) {
+                let cropping = preview.read(cx).is_cropping();
+                if cropping {
+                    let mods = event.keystroke.modifiers;
+                    if !mods.control && !mods.alt && !mods.platform {
+                        match event.keystroke.key.as_str() {
+                            "escape" => {
+                                preview.update(cx, |v, cx| {
+                                    v.cancel_crop(cx);
+                                });
+                                cx.stop_propagation();
+                                return;
+                            }
+                            "enter" | "return" => {
+                                let save_copy = mods.shift;
+                                preview.update(cx, |v, cx| v.commit_crop(save_copy, window, cx));
+                                cx.stop_propagation();
+                                return;
+                            }
+                            "left" | "right" | "up" | "down" => {
+                                cx.stop_propagation();
+                                return;
+                            }
+                            _ => {}
+                        }
+                    }
+                } else if preview.read(cx).can_edit_image() {
+                    let mods = event.keystroke.modifiers;
+                    if !mods.control && !mods.alt && !mods.platform {
+                        match event.keystroke.key.as_str() {
+                            "[" if !mods.shift => {
+                                preview.update(cx, |v, cx| {
+                                    v.rotate_image(
+                                        crate::g2::quick_look_overlay::image_edit::RotateDir::Left,
+                                        window,
+                                        cx,
+                                    );
+                                });
+                                cx.stop_propagation();
+                                return;
+                            }
+                            "]" if !mods.shift => {
+                                preview.update(cx, |v, cx| {
+                                    v.rotate_image(
+                                        crate::g2::quick_look_overlay::image_edit::RotateDir::Right,
+                                        window,
+                                        cx,
+                                    );
+                                });
+                                cx.stop_propagation();
+                                return;
+                            }
+                            k if mods.shift && k.eq_ignore_ascii_case("c") => {
+                                preview.update(cx, |v, cx| v.toggle_crop(cx));
+                                cx.stop_propagation();
+                                return;
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
         if self.columns_focus_active()
             && self.keyboard.context == flea::keys::Context::Listing
             && modifiers(event.keystroke.modifiers) == 0
