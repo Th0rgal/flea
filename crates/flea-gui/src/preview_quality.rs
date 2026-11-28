@@ -1,6 +1,7 @@
 //! Physical-pixel refinement, retaining the first picture while bounded workers draw its replacement.
 mod frame_edges;
 mod helper;
+pub(crate) mod prefetch;
 mod readiness;
 mod render;
 pub(crate) mod reuse;
@@ -63,6 +64,7 @@ impl Asset for Loader {
                 if !request.current.load(Ordering::Acquire) {
                     return Err(());
                 }
+                let _fg = prefetch::ForegroundGuard::enter();
                 let identity = reuse::file_identity(&request.path);
                 let image = render::run(&request, renderer);
                 if let Ok(image) = &image {
@@ -139,6 +141,7 @@ impl Basis {
 pub(crate) struct Refinement {
     pub requested: Option<Request>,
     pub ready: bool,
+    pub settled: bool,
     pub basis: Basis,
     notification: Option<gpui::Task<()>>,
     primed: Option<Arc<RenderImage>>,
@@ -151,6 +154,7 @@ impl Refinement {
     /// Stops the request at once; its asset leaves the cache at the next sweep.
     pub fn cancel(&mut self) {
         self.ready = false;
+        self.settled = false;
         self.notification = None;
         self.primed = None;
         if let Some(request) = self.requested.take() {
@@ -235,9 +239,11 @@ impl Refinement {
         }
         if let Some(image) = &self.primed {
             self.ready = true;
+            self.settled = true;
             return Some(Ok(image.clone()));
         }
         let loaded = cx.fetch_asset::<Loader>(self.requested.as_ref().unwrap());
+        self.settled = loaded.is_some();
         self.ready = matches!(loaded, Some(Ok(_)));
         loaded
     }

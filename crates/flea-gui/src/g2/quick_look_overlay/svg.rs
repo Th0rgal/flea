@@ -182,7 +182,10 @@ impl QuickLook {
             raster,
         };
         let work = cx.background_executor().spawn(async move {
-            if !sharp || !(interim || photo::is_png(&job.path)) {
+            let jpeg = super::turbo_jpeg::is_jpeg_name(
+                job.path.file_name().and_then(|n| n.to_str()).unwrap_or(""),
+            );
+            if !sharp || !(interim || jpeg || photo::is_png(&job.path)) {
                 return (raster::run(&job), false);
             }
             let identity = crate::preview_quality::reuse::file_identity(&job.path);

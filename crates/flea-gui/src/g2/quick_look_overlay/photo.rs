@@ -83,6 +83,12 @@ pub(super) fn decode(
         crate::preview_quality::reuse::decoded(path);
         return super::photo_png_first::decode(file, target, current);
     }
+    if format == image::ImageFormat::Jpeg {
+        if let Ok(image) = super::turbo_jpeg::decode_scaled(path, target, current, 8) {
+            crate::preview_quality::reuse::decoded(path);
+            return Ok(image);
+        }
+    }
     // PNG/JPEG bound decode memory; animations and rare-codec fallbacks retain their source buffers.
     if matches!(format, image::ImageFormat::Gif | image::ImageFormat::WebP) {
         if let Some(animation) = super::photo_frames::animated(
@@ -176,6 +182,12 @@ pub(crate) fn decode_sharp(
     if format == image::ImageFormat::Png {
         crate::preview_quality::reuse::decoded(path);
         return super::photo_png::decode(file, target, current);
+    }
+    if format == image::ImageFormat::Jpeg {
+        if let Ok(image) = super::turbo_jpeg::decode_scaled(path, target, current, 8) {
+            crate::preview_quality::reuse::decoded(path);
+            return Ok(image);
+        }
     }
     if matches!(format, image::ImageFormat::Gif | image::ImageFormat::WebP) {
         if let Some(image) = super::photo_frames::animated(

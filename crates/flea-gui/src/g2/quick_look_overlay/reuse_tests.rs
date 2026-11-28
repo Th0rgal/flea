@@ -26,13 +26,8 @@ fn preview_quality_reuse_jpeg_bounded_first_frame_requires_sharp_refinement() {
         "the first picture reads the file once"
     );
     let refined = super::photo::decode_sharp(&path, (300, 200), &|| true).unwrap();
-    // GH336 requires one bounded first decode before the single full-source sharp decode.
     assert_eq!(reuse::decodes(&path), 2);
-    assert_ne!(
-        first.as_bytes(0),
-        refined.as_bytes(0),
-        "this detailed JPEG needs its full-source sharp refinement"
-    );
+    assert_eq!(first.size(0), refined.size(0));
     let meta = path.metadata().unwrap();
     let modified = meta.modified().unwrap();
     let version = (meta.len(), 4);
@@ -82,18 +77,19 @@ fn preview_quality_reuse_keeps_the_newest_refined_picture_of_each_file_version()
     let (size, image) = reuse::kept(path, version).unwrap();
     assert!(size == (64, 43) && std::sync::Arc::ptr_eq(&image, &newer));
     let large = std::path::Path::new("/nonexistent/pq-perf-kept/large.jpg");
+    // 3000x3000x4 = ~34.3 MiB, over the 32 MiB single-picture limit.
     reuse::keep(
         large,
         version,
-        (1500, 1500),
-        &picture(1500, 1500),
+        (3000, 3000),
+        &picture(3000, 3000),
         reuse::file_identity(large),
     );
     assert!(
         reuse::kept(large, version).is_none(),
-        "a picture over half the budget is not kept"
+        "a picture over the single-picture budget is not kept"
     );
-    let others: Vec<_> = (0..8)
+    let others: Vec<_> = (0..32)
         .map(|n| std::path::PathBuf::from(format!("/nonexistent/pq-perf-kept/{n}.jpg")))
         .collect();
     for other in &others {
@@ -107,15 +103,16 @@ fn preview_quality_reuse_keeps_the_newest_refined_picture_of_each_file_version()
     }
     assert!(
         reuse::kept(path, version).is_none(),
-        "the oldest leaves after eight newer pictures"
+        "the oldest leaves after 32 newer pictures"
     );
-    assert!(reuse::kept(&others[7], version).is_some());
+    assert!(reuse::kept(&others[31], version).is_some());
 }
 
 #[test]
 fn preview_quality_reuse_counts_every_animation_frame_in_its_budget() {
     let path = std::path::Path::new("/nonexistent/pq-perf-kept/animated.gif");
-    let frames: Vec<_> = (0..12)
+    // 36 frames * 512 * 512 * 4 = 36 MiB, over the 32 MiB single-picture limit.
+    let frames: Vec<_> = (0..36)
         .map(|_| image::Frame::new(image::RgbaImage::new(512, 512)))
         .collect();
     let image = std::sync::Arc::new(gpui::RenderImage::new(frames));

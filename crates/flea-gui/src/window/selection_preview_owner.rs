@@ -26,6 +26,7 @@ impl SelectionPreview {
             face,
             corner: 0.,
             full_facts: false,
+            focused_layout: false,
             automatic: true,
             media_backend: None,
             caches: Default::default(),

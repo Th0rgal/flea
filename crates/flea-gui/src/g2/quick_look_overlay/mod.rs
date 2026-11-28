@@ -23,6 +23,7 @@ pub(crate) mod photo_frames;
 mod photo_png;
 mod photo_png_first;
 pub(crate) mod photo_source;
+pub(crate) mod turbo_jpeg;
 #[cfg(test)]
 mod photo_source_tests;
 #[cfg(test)]

@@ -55,7 +55,7 @@ pub const DEFAULTS: &str = r#"{
     "column": true, "loadOn": "automatic",
     "thumbnails": "media", "thumbSize": "medium",
     "thumbNetwork": false, "thumbPhone": false, "thumbUsb": true,
-    "ctrlZoom": true, "volume": 100, "width": 0, "tracks": [], "wrap": false
+    "ctrlZoom": true, "volume": 100, "width": 0, "tracks": [], "wrap": false, "focus": false
   },
   "previewFacts": "compact",
   "keys": "default",
@@ -186,6 +186,8 @@ pub const PREVIEW: &[(&str, Rule)] = &[
     ("tracks", Rule::Tracks),
     // Quick Look's w: wraps long lines in a code or text file; off until pressed.
     ("wrap", Rule::Bool),
+    // Columns focus mode: hides Places sidebar and folder columns so file/image previews fill the window.
+    ("focus", Rule::Bool),
 ];
 
 // mode is "system" or one stop, so there is nowhere to put a free number; see the handoff's Display row.

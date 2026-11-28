@@ -7,7 +7,7 @@ use crate::{
 use flea::{ipc::wire::Reply, jsondoc::Json};
 
 /// Toolbar names in GLYPHS order: ChromeBar.qml's untranslated v0.3.12 names, followed by the copy mark's.
-const NAMES: [&str; 11] = [
+const NAMES: [&str; 12] = [
     "Back",
     "Parent folder",
     "Search",
@@ -19,6 +19,7 @@ const NAMES: [&str; 11] = [
     "dual",
     "sliders",
     "Copy path",
+    "Toggle folders",
 ];
 
 pub(crate) struct MainCohesion<'a> {

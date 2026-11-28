@@ -57,6 +57,9 @@ fn frame(step: usize, image: Arc<RenderImage>) -> Frame {
         failed: false,
         manual: false,
         remote: false,
+        header_dims: None,
+        fast_preview: false,
+        _fast_task: None,
         _watch: None,
     }
 }

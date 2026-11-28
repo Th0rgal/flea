@@ -145,6 +145,16 @@ impl Shell {
             cx.stop_propagation();
             return;
         }
+        if self.view == startup::View::Columns
+            && event.keystroke.modifiers.control
+            && event.keystroke.modifiers.shift
+            && event.keystroke.key.eq_ignore_ascii_case("b")
+            && !self.input_blocked(cx)
+        {
+            self.toggle_columns_focus(window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if self.settings_dismiss(event, cx) {
             return;
         }
@@ -211,6 +221,29 @@ impl Shell {
         if self.wheel_blocked(cx) {
             cx.stop_propagation();
             return;
+        }
+        if self.columns_focus_active()
+            && self.keyboard.context == flea::keys::Context::Listing
+            && modifiers(event.keystroke.modifiers) == 0
+        {
+            match event.keystroke.key.as_str() {
+                "left" => {
+                    self.input_action("cursorUp", window, cx);
+                    cx.stop_propagation();
+                    return;
+                }
+                "right" => {
+                    self.input_action("cursorDown", window, cx);
+                    cx.stop_propagation();
+                    return;
+                }
+                "escape" => {
+                    self.toggle_columns_focus(window, cx);
+                    cx.stop_propagation();
+                    return;
+                }
+                _ => {}
+            }
         }
         if let Some(stop) = self.rail_key(event, window, cx) {
             if stop {

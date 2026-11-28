@@ -238,6 +238,9 @@ fn reject_interim(cx: &mut TestAppContext, pending: bool) {
                         failed: false,
                         manual: false,
                         remote: false,
+                        header_dims: None,
+                        fast_preview: false,
+                        _fast_task: None,
                         _watch: None,
                     });
                     assert!(view.drawn.is_some(), "only the pending guard can refuse");

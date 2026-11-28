@@ -261,6 +261,11 @@ pub(crate) struct Frame {
     pub thumb_observation: Option<thumbnail_observer::Observation>,
     pub source: Option<gpui::Resource>,
     pub image: Option<Arc<RenderImage>>,
+    /// Upright source dimensions read directly from a local JPEG header before backend meta lands.
+    pub header_dims: Option<(u32, u32)>,
+    /// True while `image` holds a Stage 0 optimistic preview awaiting physical-pixel refinement.
+    pub fast_preview: bool,
+    pub _fast_task: Option<Task<()>>,
     /// An animated GIF's own frames, loaded from the original over its still frame.
     pub animation: Option<Arc<RenderImage>>,
     pub animation_source: Option<gpui::Resource>,
@@ -388,6 +393,7 @@ pub struct SelectionPreview {
     pub(crate) face: crate::list::Typeface,
     pub(crate) corner: f32,
     pub(crate) full_facts: bool,
+    pub(crate) focused_layout: bool,
     pub(crate) automatic: bool,
     pub(crate) media_backend: Option<Rc<dyn crate::g2::media_preview::engine::Backend>>,
     pub(crate) caches: crate::g2::media_preview::surface::Caches,

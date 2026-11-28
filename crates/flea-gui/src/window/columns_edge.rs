@@ -10,6 +10,9 @@ use gpui::{
 };
 
 pub(super) fn surface(shell: &Shell, side: usize, cx: &Context<Shell>) -> Option<AnyElement> {
+    if side == 0 && shell.columns_focus_active() {
+        return None;
+    }
     let columns = shell.panes[side].as_ref()?.columns.as_ref()?;
     let third = columns.area.host.third_shown(columns.area.settings);
     let layout = &columns.area.layout;

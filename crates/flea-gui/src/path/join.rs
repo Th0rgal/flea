@@ -62,6 +62,9 @@ impl Shell {
             up: host.nav.can_go_up(&host.pane) || host.recent.on,
             filter: !host.search.owner.active() && !host.pane.state.search,
             sort: !host.search.owner.active() && !host.pane.state.search,
+            folders_hidden: crate::window::selection_preview::host::focus(
+                &self.launch.settings.data,
+            ),
             live: !self.card_holds_keyboard(cx)
                 && self.overlay.as_ref().is_none_or(|overlay| {
                     overlay.read_with(cx, |card, _| {
@@ -185,6 +188,8 @@ impl Shell {
             return;
         } else if action == "copyAddress" {
             self.copy_address(cx);
+        } else if action == "toggleFolders" {
+            self.toggle_columns_focus(window, cx);
         } else if let Some(step) = match action {
             "back" => Some(Step::Back),
             "up" => Some(Step::Up),

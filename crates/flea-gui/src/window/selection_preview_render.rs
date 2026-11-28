@@ -151,7 +151,7 @@ impl Render for SelectionPreview {
             .child(frame_probe)
             .children(capture::column(frame, FRAME_BORDER, roles.muted_frame))
             .debug_selector(|| "column-preview-frame".into());
-        media = if kind.tall() {
+        media = if kind.tall() || kind == Kind::Image {
             media.flex_1().min_h_0()
         } else {
             media.h(px(height)).flex_none()

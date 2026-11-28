@@ -47,6 +47,7 @@ impl Shell {
         let dropping = self.file_column_cue(side, window, cx);
         let state_view = self.pane_state_view(side, cx);
         let (menu_target, rename_slot) = self.column_menu_focus(side);
+        let focus_preview = side == 0 && self.columns_focus_active();
         let host = self.panes[side].as_mut()?;
         let active = host.columns.as_mut()?;
         active.settle_hover(host.pane.held.listing, blocked || host.pane.busy());
@@ -138,9 +139,13 @@ impl Shell {
                     _ => false,
                 }
         }));
+        let full_width = columns.area.layout.width;
         for (at, view) in tracks.iter().enumerate() {
             // HIG cols-filter-nomatch and cols4-hero-search: nothing stands right of an active column that matched nothing.
             if no_match.is_some() && view.slot.index() > Slot::Active.index() {
+                continue;
+            }
+            if focus_preview && !matches!(view.rows, TrackRows::Preview) {
                 continue;
             }
             let paint = columns.painters.painter(view.slot, &typeface);
@@ -175,11 +180,16 @@ impl Shell {
                     .with_location(host.pane.state.search)
                     .with_query(Rc::clone(&query));
             }
+            let (track_x, track_w) = if focus_preview && matches!(view.rows, TrackRows::Preview) {
+                (0., full_width)
+            } else {
+                (view.x, view.width)
+            };
             let mut track = div()
                 .absolute()
-                .left(px(view.x))
+                .left(px(track_x))
                 .top_0()
-                .w(px(view.width))
+                .w(px(track_w))
                 .h_full()
                 .overflow_hidden()
                 .child(element);

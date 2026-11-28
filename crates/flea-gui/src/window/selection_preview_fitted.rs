@@ -45,7 +45,20 @@ pub(super) fn drawn(
     let original = frame
         .facts
         .as_ref()
-        .map_or((0., 0.), |m| (m.w as f64, m.h as f64));
+        .filter(|m| m.w > 0 && m.h > 0)
+        .map(|m| {
+            if m.orient >= 5 {
+                (m.h as f64, m.w as f64)
+            } else {
+                (m.w as f64, m.h as f64)
+            }
+        })
+        .or_else(|| {
+            frame
+                .header_dims
+                .map(|(w, h)| (f64::from(w), f64::from(h)))
+        })
+        .unwrap_or((0., 0.));
     let vector = is_vector_name(&frame.subject.row.name);
     // A raster never draws past one source pixel per device pixel.
     let limit = thumbs::preview_limit(

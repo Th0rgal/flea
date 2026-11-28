@@ -94,12 +94,12 @@ impl SelectionPreview {
             .max(board)
     }
 
-    /// Facts.js tallHeight for a tall kind, else the 16 by 10 frame every other state shares.
+    /// Facts.js tallHeight for a tall kind or image preview, else the 16 by 10 frame every other state shares.
     pub(crate) fn frame_size(&self, kind: Kind, facts: usize) -> (f32, f32) {
         let metrics = crate::list::Metrics::for_typeface(&self.face);
         let width = (self.width - 2. * metrics.pad).max(1.);
         let (row, name) = self.fact_row();
-        let height = if kind.tall() {
+        let height = if kind.tall() || kind == Kind::Image {
             facts::tall_height(
                 self.height as f64,
                 metrics.pad as f64,
@@ -223,7 +223,7 @@ impl SelectionPreview {
         window: &gpui::Window,
         cx: &gpui::App,
     ) -> bool {
-        if self.full_facts || !frame.kind.tall() {
+        if self.full_facts || (!frame.kind.tall() && !(self.focused_layout && frame.kind == Kind::Image)) {
             return true;
         }
         let (kind, tail) = self.compact(frame, cx);

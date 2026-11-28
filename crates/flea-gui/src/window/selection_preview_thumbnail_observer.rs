@@ -82,8 +82,12 @@ impl Frame {
         }
         self.thumb_answered = true;
         // PreviewColumn.qml frameSource: an image with no cache file decodes the original, never enlarged.
+        // Local JPEGs decode at exact display resolution via turbo_jpeg instead of uploading full-res via ImageAssetLoader.
+        let local_jpeg = !self.remote
+            && self.kind == Kind::Image
+            && crate::g2::quick_look_overlay::turbo_jpeg::is_jpeg_name(&self.subject.row.name);
         let file = match raw {
-            "" if self.kind == Kind::Image => self.subject.path(),
+            "" if self.kind == Kind::Image && !local_jpeg => self.subject.path(),
             file => file.to_owned(),
         };
         if file.starts_with('/') {

@@ -85,6 +85,8 @@ mod band_tests;
 #[cfg(test)]
 mod clipboard_tests;
 #[cfg(test)]
+mod columns_focus_tests;
+#[cfg(test)]
 mod columns_markdown_reader_tests;
 #[cfg(test)]
 mod compare_tests;

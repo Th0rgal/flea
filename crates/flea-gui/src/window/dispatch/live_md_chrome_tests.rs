@@ -315,6 +315,9 @@ fn sol_live_md_chrome_shown_and_pending_columns_refresh_cached_words(cx: &mut Te
             failed: false,
             manual: false,
             remote: false,
+            header_dims: None,
+            fast_preview: false,
+            _fast_task: None,
             _watch: None,
         });
     });

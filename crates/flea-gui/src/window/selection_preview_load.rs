@@ -178,6 +178,9 @@ impl SelectionPreview {
             thumb_observation: None,
             source: None,
             image: None,
+            header_dims: None,
+            fast_preview: false,
+            _fast_task: None,
             animation: None,
             animation_source: None,
             quality: Default::default(),
@@ -199,6 +202,58 @@ impl SelectionPreview {
                 frame.subject.index,
                 kind == Kind::Archive
             ));
+            let local_jpeg = !remote
+                && kind == Kind::Image
+                && crate::g2::quick_look_overlay::turbo_jpeg::is_jpeg_name(&frame.subject.row.name);
+            if local_jpeg {
+                let path_buf = std::path::PathBuf::from(&path);
+                let version = (frame.subject.row.size, frame.subject.row.mtime);
+                let had_kept = if let Some((_, kept_image)) =
+                    crate::preview_quality::reuse::kept(&path_buf, version)
+                {
+                    frame.image = Some(kept_image);
+                    frame.fast_preview = true;
+                    true
+                } else {
+                    false
+                };
+                let bg = cx.background_executor().spawn(async move {
+                    if had_kept {
+                        crate::g2::quick_look_overlay::turbo_jpeg::read_upright_dims(&path_buf)
+                            .map(|upright| {
+                                crate::g2::quick_look_overlay::turbo_jpeg::FastPreview {
+                                    upright,
+                                    image: None,
+                                }
+                            })
+                    } else {
+                        crate::g2::quick_look_overlay::turbo_jpeg::read_header_and_preview(
+                            &path_buf,
+                        )
+                    }
+                });
+                frame._fast_task = Some(cx.spawn(async move |this, cx| {
+                    let Some(fast) = bg.await else {
+                        return;
+                    };
+                    let _ = this.update(cx, |view, cx| {
+                        let target = [view.pending.as_mut(), view.drawn.as_mut()]
+                            .into_iter()
+                            .flatten()
+                            .find(|f| f.generation == generation);
+                        if let Some(target) = target {
+                            target.header_dims = Some(fast.upright);
+                            if target.image.is_none() {
+                                if let Some(preview) = fast.image {
+                                    target.image = Some(preview);
+                                    target.fast_preview = true;
+                                }
+                            }
+                            cx.notify();
+                        }
+                    });
+                }));
+            }
             if kind.thumbed() {
                 self.outbox.borrow_mut().push(frame.thumbnail_request());
             }
@@ -255,6 +310,19 @@ impl SelectionPreview {
                 let path = frame.subject.path();
                 let mine = text("t") != "meta" || number("token") == frame.generation;
                 taken |= mine && view.on_line(doc, line, &path, window, cx);
+            }
+        }
+        if text("t") == "meta" {
+            let tok = number("token");
+            if let Some(frame) = [self.pending.as_mut(), self.drawn.as_mut()]
+                .into_iter()
+                .flatten()
+                .find(|f| f.generation == tok)
+            {
+                frame.meta = Some(doc.clone());
+                frame.facts = flea::ui_logic_preview_core::meta::parse(line);
+                cx.notify();
+                return true;
             }
         }
         let Some(frame) = self.pending.as_mut() else {
@@ -346,10 +414,13 @@ impl SelectionPreview {
             Self::load_animation(frame, window, cx);
         }
         let now = self.now(cx);
-        let (width, height) = self.frame_size(
-            self.pending.as_ref().map_or(Kind::Facts, |f| f.kind),
-            if self.full_facts { 3 } else { 1 },
-        );
+        let pending_kind = self.pending.as_ref().map_or(Kind::Facts, |f| f.kind);
+        let fact_rows = if self.full_facts || (pending_kind == Kind::Image && !self.focused_layout) {
+            4
+        } else {
+            1
+        };
+        let (width, height) = self.frame_size(pending_kind, fact_rows);
         let Some(frame) = self.pending.as_mut() else {
             return;
         };
@@ -388,12 +459,22 @@ impl SelectionPreview {
                 doc.ready(cx)
             }
             _ => {
+                let waiting_sharp = frame.image.is_none()
+                    && frame.quality.requested.is_some()
+                    && !frame.quality.settled;
                 (frame.quality.ready && frame.image.is_some())
-                    || frame.thumb_answered && (frame.source.is_none() || frame.image.is_some())
+                    || (!waiting_sharp
+                        && frame.thumb_answered
+                        && (frame.source.is_none() || frame.image.is_some()))
             }
         };
-        let ready =
-            frame.manual || frame.kind == Kind::Multi || (frame.meta.is_some() && renderer_ready);
+        let fast_ready = frame.fast_preview && frame.image.is_some();
+        let sharp_ready = frame.quality.ready && frame.image.is_some();
+        let ready = frame.manual
+            || frame.kind == Kind::Multi
+            || sharp_ready
+            || fast_ready
+            || (frame.meta.is_some() && renderer_ready);
         let mut swap = self.port.0.borrow_mut();
         swap.now = now;
         let minimum = swap

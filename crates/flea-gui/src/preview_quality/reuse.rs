@@ -14,8 +14,9 @@ type Kept = (
     Option<crate::g2::quick_look_overlay::photo_source::Identity>,
 );
 static KEPT: Mutex<VecDeque<Kept>> = Mutex::new(VecDeque::new());
-const KEPT_PICTURES: usize = 8;
-const KEPT_BYTES: usize = 16 << 20;
+const KEPT_PICTURES: usize = 32;
+const KEPT_BYTES: usize = 128 << 20;
+const MAX_SINGLE_BYTES: usize = 32 << 20;
 static DECODES: Mutex<VecDeque<PathBuf>> = Mutex::new(VecDeque::new());
 const LEDGER: usize = 64;
 
@@ -41,7 +42,7 @@ pub(crate) fn keep(
     image: &Arc<RenderImage>,
     identity: Option<crate::g2::quick_look_overlay::photo_source::Identity>,
 ) {
-    if bytes(image) > KEPT_BYTES / 2 || file_identity(path) != identity {
+    if bytes(image) > MAX_SINGLE_BYTES || file_identity(path) != identity {
         return;
     }
     if let Ok(mut kept) = KEPT.lock() {

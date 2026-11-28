@@ -274,7 +274,11 @@ pub(crate) fn render(
                 .child(view.clone()),
         );
     }
-    if let Some(view) = slots.rail.as_ref().filter(|_| !geometry.rail_overlay) {
+    if let Some(view) = slots
+        .rail
+        .as_ref()
+        .filter(|_| !geometry.rail_overlay && geometry.rail.width > 0.)
+    {
         root = root.child(
             geometry
                 .rail

@@ -37,6 +37,12 @@ impl Shell {
         if view != View::Dual && (self.slots.covers[0].is_some() || self.flash_covers(0)) {
             geometry.cover_single();
         }
+        if view == View::Columns && self.columns_focus_active() {
+            geometry.rail.width = 0.;
+            geometry.rail_overlay = false;
+            geometry.panes[0].x = 0.;
+            geometry.panes[0].width = f32::from(viewport.width).max(0.);
+        }
         geometry
     }
 }

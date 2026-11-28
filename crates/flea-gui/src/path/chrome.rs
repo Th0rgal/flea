@@ -18,8 +18,10 @@ mod button;
 
 /// The copy mark after the path is the last control, so every earlier index keeps its place.
 pub const COPY: usize = 10;
+/// Columns focus toggle (hides Places rail + folder columns in Columns view).
+pub const FOLDERS: usize = 11;
 
-pub const GLYPHS: [&str; 11] = [
+pub const GLYPHS: [&str; 12] = [
     "arrow-left",
     "arrow-up",
     "search",
@@ -31,8 +33,9 @@ pub const GLYPHS: [&str; 11] = [
     "dual",
     "sliders",
     "copy",
+    "sidebar",
 ];
-pub const ACTIONS: [&str; 11] = [
+pub const ACTIONS: [&str; 12] = [
     "back",
     "up",
     "search",
@@ -44,9 +47,10 @@ pub const ACTIONS: [&str; 11] = [
     "viewDual",
     "settings",
     "copyAddress",
+    "toggleFolders",
 ];
 /// The order the keyboard walks the controls, as they stand left to right: the copy mark follows the path.
-pub const ORDER: [usize; 11] = [0, 1, COPY, 2, 3, 4, 5, 6, 7, 8, 9];
+pub const ORDER: [usize; 12] = [FOLDERS, 0, 1, COPY, 2, 3, 4, 5, 6, 7, 8, 9];
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Control {
@@ -144,7 +148,7 @@ fn visual_geometry_toolbar_marks_keep_the_board_origin_at_14_and_20() {
 #[derive(Default)]
 pub struct Frame {
     pub bounds: Option<Bounds<Pixels>>,
-    pub controls: [Control; 11],
+    pub controls: [Control; 12],
     /// The open Settings card, whose marks underneath are left undrawn.
     pub cover: crate::g2::settings_pages::cover::Cover,
     /// The pointer is over the path's own slot, which is what shows the copy mark.
@@ -158,6 +162,7 @@ pub struct Inputs {
     pub up: bool,
     pub filter: bool,
     pub sort: bool,
+    pub folders_hidden: bool,
     pub live: bool,
     pub corner: f32,
 }
@@ -166,7 +171,7 @@ pub struct ChromeView {
     pub path: Entity<PathView>,
     pub inputs: Inputs,
     pub frame: Rc<RefCell<Frame>>,
-    pub focus: [FocusHandle; 11],
+    pub focus: [FocusHandle; 12],
 }
 
 impl EventEmitter<&'static str> for ChromeView {}
@@ -273,6 +278,16 @@ impl Render for ChromeView {
                             .flex()
                             .gap(px(sizes.gap))
                             .flex_none()
+                            .when(self.inputs.view == View::Columns, |row| {
+                                row.child(self.button(
+                                    sizes,
+                                    FOLDERS,
+                                    true,
+                                    resting_ink(true, !self.inputs.folders_hidden, &palette),
+                                    palette.foreground,
+                                    cx,
+                                ))
+                            })
                             .child(self.button(
                                 sizes,
                                 0,

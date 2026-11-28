@@ -20,7 +20,12 @@ impl SelectionPreview {
         let Some(frame) = self.drawn.as_ref() else {
             return;
         };
-        let (width, height) = self.frame_size(frame.kind, if self.full_facts { 3 } else { 1 });
+        let fact_rows = if self.full_facts || (frame.kind == Kind::Image && !self.focused_layout) {
+            4
+        } else {
+            1
+        };
+        let (width, height) = self.frame_size(frame.kind, fact_rows);
         let Some(frame) = self.drawn.as_mut().filter(|frame| !frame.manual) else {
             return;
         };
@@ -53,6 +58,7 @@ impl SelectionPreview {
             window,
             cx,
         ) {
+            frame.fast_preview = false;
             if frame
                 .image
                 .as_ref()
@@ -67,41 +73,48 @@ impl SelectionPreview {
         }
     }
 
-    /// A pending local JPEG asks for its sharp pixels at the meta reply, so they can land before any thumbnail.
+    /// A pending local JPEG asks for its sharp pixels at the meta reply (or fast header read), so they can land before any thumbnail.
     pub(super) fn early_picture(
         frame: &mut Frame,
         room: (f32, f32),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if frame.image.is_some() || header_size(frame).is_none() {
+        if (frame.image.is_some() && !frame.fast_preview) || header_size(frame).is_none() {
             return;
         }
         let version = (frame.subject.row.size, frame.subject.row.mtime);
         let path: std::path::PathBuf = frame.subject.path().into();
-        // Going back to a file draws its kept picture at once, when that picture still fits the room as drawn.
+        let target = refine_size(frame, room, window.scale_factor());
+        // Going back to a file draws its kept picture at once, when that picture still matches the room as drawn.
         let kept = crate::preview_quality::reuse::kept(&path, version)
             .map(|(size, _)| size)
-            .filter(|&size| drawn_size(frame, size, room, window.scale_factor()) == size);
-        let Some(size) = kept.or_else(|| refine_size(frame, room, window.scale_factor())) else {
+            .filter(|&size| {
+                target.map_or_else(
+                    || drawn_size(frame, size, room, window.scale_factor()) == size,
+                    |want| want == size,
+                )
+            });
+        let Some(size) = kept.or(target) else {
             return;
         };
         if let Some(Ok(image)) = frame.quality.poll(path, size, version, window, cx) {
-            frame.image = Some(image);
+            frame.fast_preview = false;
+            if let Some(old) = frame.image.replace(image) {
+                window.defer(cx, move |window, cx| cx.drop_image(old, Some(window)));
+            }
         }
     }
 }
 
-/// A local JPEG's upright size from the meta reply, read from the same header and Exif walk as its decoder.
+/// A local JPEG's upright size from the fast header read or the meta reply.
 fn header_size(frame: &Frame) -> Option<(f64, f64)> {
-    let jpeg = std::path::Path::new(&frame.subject.row.name)
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| {
-            ["jpg", "jpeg", "jpe", "jfif"].contains(&ext.to_ascii_lowercase().as_str())
-        });
+    let jpeg = crate::g2::quick_look_overlay::turbo_jpeg::is_jpeg_name(&frame.subject.row.name);
     if frame.kind != Kind::Image || frame.manual || frame.remote || !jpeg {
         return None;
+    }
+    if let Some((w, h)) = frame.header_dims.filter(|&(w, h)| w > 0 && h > 0) {
+        return Some((f64::from(w), f64::from(h)));
     }
     let facts = frame
         .facts
@@ -117,7 +130,7 @@ fn refine_size(frame: &Frame, room: (f32, f32), scale: f32) -> Option<(u32, u32)
     let header = header_size(frame).map(|(w, h)| fitted((w, h), 1., room, scale));
     let own = frame.quality.ready
         && frame.quality.requested.as_ref().map(|request| request.size) == header;
-    if let Some(size) = header.filter(|_| frame.image.is_none() || own) {
+    if let Some(size) = header.filter(|_| frame.image.is_none() || frame.fast_preview || own) {
         return Some(size);
     }
     let drawn = frame.quality.basis.of(frame.image.as_ref()?);
@@ -130,7 +143,20 @@ fn drawn_size(frame: &Frame, drawn: (u32, u32), room: (f32, f32), scale: f32) ->
     let source = frame
         .facts
         .as_ref()
-        .map_or((0., 0.), |meta| (meta.w as f64, meta.h as f64));
+        .filter(|meta| meta.w > 0 && meta.h > 0)
+        .map(|meta| {
+            if meta.orient >= 5 {
+                (meta.h as f64, meta.w as f64)
+            } else {
+                (meta.w as f64, meta.h as f64)
+            }
+        })
+        .or_else(|| {
+            frame
+                .header_dims
+                .map(|(w, h)| (f64::from(w), f64::from(h)))
+        })
+        .unwrap_or((0., 0.));
     let limit = thumbs::preview_limit(
         frame.kind == Kind::Video,
         is_vector_name(&frame.subject.row.name),

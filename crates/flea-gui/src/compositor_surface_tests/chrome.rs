@@ -58,6 +58,7 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
                     up: true,
                     filter: true,
                     sort: true,
+                    folders_hidden: false,
                     live: true,
                     corner: shell.corner,
                 },
