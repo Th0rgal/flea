@@ -2,11 +2,23 @@ use super::*;
 
 pub(super) fn has_encoder(formats: &str, codec: &str) -> bool {
     formats.lines().any(|line| {
-        let columns: Vec<_> = line.split_whitespace().collect();
-        columns.len() >= 3
-            && columns[0].trim_end_matches('*') == codec
-            && columns[2].as_bytes().get(1) == Some(&b'w')
+        let mut columns = line.split_whitespace();
+        if columns.next().map(|name| name.trim_end_matches('*')) != Some(codec) {
+            return false;
+        }
+        // ImageMagick reports Format [Module] Mode Description.
+        columns.take(2).find(|s| {
+            matches!(s.as_bytes(), [b'r' | b'-', b'w' | b'-', b'+' | b'-'])
+        }).is_some_and(|mode| mode.as_bytes()[1] == b'w')
     })
+}
+
+#[test]
+fn encoder_mode_with_and_without_module_column() {
+    assert!(has_encoder("JPEG* rw- Joint Photographic", "JPEG"));
+    assert!(has_encoder("JPEG* JPEG rw- Joint Photographic", "JPEG"));
+    assert!(!has_encoder("JPEG* r-- Joint Photographic", "JPEG"));
+    assert!(!has_encoder("PNG* PNG rw+ Portable", "JPEG"));
 }
 
 #[test]

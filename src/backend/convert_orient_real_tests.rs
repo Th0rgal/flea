@@ -214,5 +214,6 @@ fn convert_orient_real_strip_bakes_every_orientation_upright_and_leaves_no_tag()
             assert_eq!(std::fs::read(source).unwrap(), original);
         }
     }
+    assert!(checked > 0, "no writable image formats were tested");
     println!("orientation strip: {checked} outputs upright with no orientation left");
 }
