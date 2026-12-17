@@ -1,5 +1,4 @@
 // Refuses a TIFF or BigTIFF whose decoded first image cannot fit the thumbnail sandbox, before any helper is spawned.
-use crate::backend::imgthumb::MAX_PIXELS;
 use crate::backend::regfile::open_regular;
 use crate::backend::thumbcache::uri_for;
 use crate::backend::thumbs::{record_failure_for, Job, Tables};
@@ -7,6 +6,8 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
+// Same ceiling as the upstream image worker, which is absent on 0.4.3.
+const MAX_PIXELS: u64 = 100_000_000;
 // A quarter of the helper's 2 GiB address space, so the decoder's conversion copies and its own code still fit.
 pub(crate) const MAX_DECODED: u128 = 512 * 1024 * 1024;
 // Classic TIFF holds at most 65,535 entries; BigTIFF directories past that cap are refused once present on disk.
@@ -74,7 +75,7 @@ pub(crate) fn image_mime(tables: &Tables, mime: &str) -> bool {
 }
 
 pub(crate) fn refused(path: &Path) -> bool {
-    match open_regular(path).and_then(|f| probe(&mut f.into_inner())) {
+    match open_regular(path).and_then(|mut f| probe(&mut f)) {
         Some(Probe::Facts(f)) => f.over_budget(),
         Some(Probe::OverCap) => true,
         None => false,
